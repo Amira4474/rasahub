@@ -8,7 +8,7 @@ use App\Models\Business;
 use App\Models\Terminal;
 use App\Models\User;
 use App\Tenancy\SuperImpose;
-use App\Tenancy\TenantDatabase;
+use Database\Factories\BusinessFactory;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -23,32 +23,21 @@ abstract class TestCase extends BaseTestCase
 
     private static bool $staleTenantDatabasesRemoved = false;
 
-    /** @var list<int> */
-    private array $businessesCreated = [];
-
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->removeStaleTenantDatabases();
 
-        Business::created(function (Business $business): void {
-            $this->businessesCreated[] = $business->getKey();
-        });
+        // Every business gets a real database of its own, which the test's
+        // transaction on the central database does not undo. They are kept
+        // and emptied for the next test that makes a business of the same
+        // acronym (see TenantSchemaCopy), so acronyms start again here.
+        BusinessFactory::restartAcronyms();
     }
 
-    /**
-     * Every business gets a real database of its own, which the test's
-     * transaction on the central database does not undo.
-     */
     protected function tearDown(): void
     {
-        foreach ($this->businessesCreated as $businessId) {
-            app(TenantDatabase::class)->drop($businessId);
-        }
-
-        $this->businessesCreated = [];
-
         DB::disconnect('tenant');
 
         parent::tearDown();

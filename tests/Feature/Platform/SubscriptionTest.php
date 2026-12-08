@@ -47,6 +47,37 @@ class SubscriptionTest extends TestCase
         $this->assertSame(SubscriptionStatus::Expired, $subscription->status());
     }
 
+    public function test_a_subscription_without_dates_is_pending_until_it_is_activated(): void
+    {
+        $business = Business::factory()->pendingActivation()->create();
+        $owner = $this->userWithRole(Role::Owner, $business);
+
+        $this->assertSame(SubscriptionStatus::Pending, $business->subscription->status());
+        $this->assertStringContainsString('waiting for RasaHub to activate it', $business->accessProblem());
+        $this->assertFalse($owner->canAccessPanel(Filament::getPanel('admin')));
+        $this->assertFalse($owner->canAccessPos());
+
+        $this->actingAs($this->platformUser(Role::PlatformAdmin));
+        Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+        Livewire::test(ListSubscriptions::class)
+            ->assertSee('Pending activation')
+            ->assertTableActionHidden('extend', $business->subscription)
+            ->callTableAction('activate', $business->subscription, [
+                'starts_at' => today()->toDateString(),
+                'ends_at' => today()->addMonths(3)->toDateString(),
+            ])
+            ->assertHasNoTableActionErrors()
+            ->assertTableActionHidden('activate', $business->subscription);
+
+        $subscription = $business->subscription->fresh();
+
+        $this->assertSame(SubscriptionStatus::Active, $subscription->status());
+        $this->assertTrue($subscription->ends_at->isSameDay(today()->addMonths(3)));
+        $this->assertSame($business->id, AuditLog::where('event', AuditEvent::SubscriptionActivated)->sole()->business_id);
+        $this->assertNull($business->fresh()->accessProblem());
+    }
+
     public function test_extending_adds_a_month_to_a_running_subscription_and_restarts_an_ended_one(): void
     {
         $running = Business::factory()->create()->subscription;
@@ -205,7 +236,7 @@ class SubscriptionTest extends TestCase
     {
         $business = Business::factory()->expired()->create(['acronym' => 'KKB']);
         $cashier = $this->userWithRole(Role::Cashier, $business);
-        $kitchen = $this->userWithRole(Role::Kitchen, $business);
+        $kitchen = $this->userWithRole(Role::Inventory, $business);
 
         $this->post('/pos/login', ['acronym' => 'KKB']);
 

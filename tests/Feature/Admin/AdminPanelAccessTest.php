@@ -82,16 +82,38 @@ class AdminPanelAccessTest extends TestCase
         $this->assertAuthenticatedAs($owner);
     }
 
-    public function test_a_platform_user_cannot_sign_in_at_the_admin_door(): void
+    public function test_a_platform_user_is_pointed_to_the_platform_sign_in(): void
     {
         $platformUser = $this->platformUser();
 
-        // The same error as a wrong password, so the door reveals nothing.
         Livewire::test(Login::class)
             ->fillForm(['email' => $platformUser->email, 'password' => 'password'])
             ->call('authenticate')
-            ->assertHasFormErrors(['email']);
+            ->assertHasFormErrors(['email'])
+            ->assertSee('Sign in at the Platform Console instead.')
+            ->assertNotified('Wrong sign-in page');
 
         $this->assertGuest();
+    }
+
+    public function test_a_wrong_password_reveals_nothing_about_a_platform_account(): void
+    {
+        $platformUser = $this->platformUser();
+
+        Livewire::test(Login::class)
+            ->fillForm(['email' => $platformUser->email, 'password' => 'wrong-password'])
+            ->call('authenticate')
+            ->assertHasFormErrors(['email'])
+            ->assertDontSee('Platform Console instead');
+
+        $this->assertGuest();
+    }
+
+    public function test_the_sign_in_page_says_it_is_the_business_admin(): void
+    {
+        $this->get('/admin/login')
+            ->assertSee('Business Admin')
+            ->assertSee('Sign in to manage your restaurant.')
+            ->assertDontSee('Platform Console');
     }
 }

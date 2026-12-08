@@ -63,7 +63,10 @@ class PosSignInTest extends TestCase
         $this->terminalIn($this->business, $assigned, ['name' => 'Counter 1']);
         $cashier = $this->userWithRole(Role::Cashier, $this->business, [$assigned]);
 
-        $this->signIn('KKB', $cashier->email)->assertRedirect('/pos');
+        // The terminal is chosen at every sign-in; with only one to choose
+        // from, it is chosen for them.
+        $this->signIn('KKB', $cashier->email)->assertRedirect('/pos/terminal');
+        $this->get('/pos/terminal')->assertRedirect('/pos');
 
         $this->assertAuthenticatedAs($cashier);
         $this->get('/pos')
@@ -111,7 +114,7 @@ class PosSignInTest extends TestCase
 
     public function test_roles_without_pos_access_are_rejected(): void
     {
-        $kitchen = $this->userWithRole(Role::Kitchen, $this->business);
+        $kitchen = $this->userWithRole(Role::Inventory, $this->business);
 
         $this->signIn('KKB', $kitchen->email)->assertSessionHasErrors('email');
 
@@ -123,25 +126,28 @@ class PosSignInTest extends TestCase
         $cashier = $this->userWithRole(Role::Cashier, $this->business);
         $this->actingAs($this->userWithRole(Role::Kitchen, Business::factory()->create()));
 
-        $this->signIn('KKB', $cashier->email)->assertRedirect('/pos');
+        $this->signIn('KKB', $cashier->email)->assertRedirect('/pos/terminal');
 
         $this->assertAuthenticatedAs($cashier);
     }
 
     public function test_the_pos_is_closed_to_signed_in_users_who_may_not_use_it(): void
     {
-        $kitchen = $this->userWithRole(Role::Kitchen, $this->business);
+        $kitchen = $this->userWithRole(Role::Inventory, $this->business);
         $platformUser = $this->platformUser();
 
         $this->actingAs($kitchen)->get('/pos')->assertForbidden();
         $this->actingAs($platformUser)->get('/pos')->assertForbidden();
     }
 
-    public function test_a_platform_user_in_super_impose_still_cannot_enter_the_pos(): void
+    public function test_a_platform_user_enters_the_pos_only_through_super_impose(): void
     {
-        $this->superImpose($this->platformUser(), $this->business);
-
+        $platformUser = $this->platformUser();
+        $this->actingAs($platformUser);
         $this->get('/pos')->assertForbidden();
+
+        $this->superImpose($platformUser, $this->business);
+        $this->get('/pos')->assertRedirect('/pos/terminal');
     }
 
     public function test_signing_out_returns_to_the_pos_sign_in_page(): void

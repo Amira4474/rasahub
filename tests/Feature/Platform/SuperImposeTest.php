@@ -4,6 +4,7 @@ namespace Tests\Feature\Platform;
 
 use App\Enums\AuditEvent;
 use App\Enums\Permission;
+use App\Enums\Plan;
 use App\Enums\Role;
 use App\Exceptions\NoTenantException;
 use App\Filament\Platform\Resources\Tenants\Pages\ListTenants;
@@ -96,12 +97,13 @@ class SuperImposeTest extends TestCase
 
     public function test_it_gives_full_access_to_every_tenant_admin_page(): void
     {
-        $business = Business::factory()->create();
+        // On a plan with room for another branch, so the create pages open.
+        $business = Business::factory()->onPlan(Plan::Growth)->create();
         $branch = $this->branchIn($business);
 
         $this->superImpose($this->platformUser(Role::PlatformAdmin), $business);
 
-        foreach (['/admin', '/admin/business-settings', '/admin/branches', '/admin/branches/create', "/admin/branches/{$branch->id}/edit", '/admin/terminals', '/admin/terminals/create', '/admin/users', '/admin/users/create'] as $page) {
+        foreach (['/admin', '/admin/restaurant-settings', '/admin/floor-areas', '/admin/branches', '/admin/branches/create', "/admin/branches/{$branch->id}/edit", '/admin/terminals', '/admin/terminals/create', '/admin/users', '/admin/users/create'] as $page) {
             $this->get($page)->assertOk();
         }
     }
@@ -161,7 +163,8 @@ class SuperImposeTest extends TestCase
         $platformUser = $this->platformUser();
         $this->superImpose($platformUser, $business);
 
-        $this->post(route('super-impose.exit'))->assertRedirect('/platform');
+        // Back to the page of the tenant just left.
+        $this->post(route('super-impose.exit'))->assertRedirect("/platform/tenants/{$business->id}");
 
         $this->assertFalse(app(SuperImpose::class)->isActive());
         $this->assertNull(app(TenantContext::class)->businessId());
@@ -251,5 +254,56 @@ class SuperImposeTest extends TestCase
         $this->actingAs($this->platformUser(Role::PlatformSupport));
 
         Livewire::test(ListTenants::class)->assertTableActionHidden('superImpose', $business);
+    }
+
+    public function test_it_can_be_started_into_the_pos_from_the_tenant_list(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('platform'));
+        $business = Business::factory()->create();
+        $branch = $this->branchIn($business, ['name' => 'Bangsar', 'code' => 'BGR']);
+        $this->terminalIn($business, $branch, ['name' => 'Counter 1']);
+        $platformUser = $this->platformUser(Role::PlatformAdmin);
+        $this->actingAs($platformUser);
+
+        Livewire::test(ListTenants::class)
+            ->assertTableActionVisible('superImposePos', $business)
+            ->callTableAction('superImposePos', $business, ['reason' => 'Till problem'])
+            ->assertRedirect('/pos/terminal');
+
+        $audit = AuditLog::where('event', AuditEvent::SuperImposeStarted)->sole();
+        $this->assertSame('pos', $audit->properties['into']);
+
+        // The only terminal is chosen, and the POS opens with the banner.
+        $this->get('/pos/terminal')->assertRedirect('/pos');
+        $this->get('/pos')
+            ->assertOk()
+            ->assertSee('SUPER IMPOSE MODE')
+            ->assertSee('Bangsar · Counter 1')
+            ->assertSee('Exit Super Impose')
+            ->assertDontSee('Sign out');
+
+        // The platform panel sends them back to the POS until they exit.
+        $this->get('/platform')->assertRedirect('/pos/terminal');
+
+        $this->post('/super-impose/exit')->assertRedirect("/platform/tenants/{$business->id}");
+        $this->get('/pos')->assertForbidden();
+    }
+
+    public function test_without_super_impose_a_platform_user_never_enters_the_pos(): void
+    {
+        $platformUser = $this->platformUser();
+        $this->actingAs($platformUser);
+
+        $this->assertFalse($platformUser->canAccessPos());
+        $this->get('/pos')->assertForbidden();
+    }
+
+    public function test_the_tenant_admin_links_to_the_pos_and_back(): void
+    {
+        $business = Business::factory()->create();
+        $this->superImpose($this->platformUser(), $business);
+
+        $this->get('/admin')->assertOk()->assertSee('Open POS');
+        $this->get('/pos/terminal')->assertOk()->assertSee('Open tenant admin');
     }
 }

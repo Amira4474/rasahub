@@ -45,7 +45,9 @@ class SessionSignInTest extends TestCase
 
         Auth::forgetGuards();
 
-        $this->withSignedInSession($cashier)->get('/pos')->assertOk();
+        // Still signed in: the POS asks which terminal this is.
+        $this->withSignedInSession($cashier)->get('/pos')->assertRedirect('/pos/terminal');
+        $this->withSignedInSession($cashier)->get('/pos/terminal')->assertOk();
     }
 
     /**

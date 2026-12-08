@@ -22,17 +22,13 @@ class TenantRegistrationTest extends TestCase
 
     private TenantInvitation $invitation;
 
-    private string $url;
-
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->withoutVite();
 
-        $this->invitation = TenantInvitation::factory()->create(['email' => 'owner@example.com', 'plan' => Plan::Growth]);
-        $this->url = route('register.show', ['token' => $this->invitation->issueToken()]);
-        $this->invitation->save();
+        $this->invitation = TenantInvitation::factory()->create(['token' => 'OCT_RH']);
     }
 
     /**
@@ -43,54 +39,97 @@ class TenantRegistrationTest extends TestCase
     {
         return [
             'business_name' => 'Kopi Kita Bersama',
-            'acronym' => 'kkb',
+            'plan' => Plan::Growth->value,
             'name' => 'Aisyah Owner',
+            'email' => 'Owner@Example.com',
             'password' => 'correct-horse-battery',
             'password_confirmation' => 'correct-horse-battery',
             ...$overrides,
         ];
     }
 
-    public function test_there_is_no_open_sign_up(): void
+    /**
+     * Step one: enter the token.
+     */
+    private function enterToken(string $token = 'OCT_RH')
     {
-        $this->get('/register')->assertNotFound();
-        $this->get('/register/not-a-real-token')->assertStatus(410)->assertSee('no longer valid');
-        $this->post('/register/not-a-real-token', $this->details())->assertStatus(410);
+        return $this->post('/register', ['token' => $token]);
+    }
+
+    /**
+     * Both steps: the token, then the details.
+     */
+    private function register(array $overrides = [])
+    {
+        $this->enterToken();
+
+        return $this->submitDetails($overrides);
+    }
+
+    private function submitDetails(array $overrides = [])
+    {
+        return $this->post('/register/details', $this->details($overrides));
+    }
+
+    public function test_the_first_page_is_public_and_asks_only_for_the_token(): void
+    {
+        $this->get('/register')
+            ->assertOk()
+            ->assertSee('Invitation token')
+            ->assertDontSee('Business name');
+    }
+
+    public function test_a_valid_token_leads_to_the_registration_form(): void
+    {
+        $this->enterToken()->assertRedirect('/register/details');
+
+        $this->get('/register/details')
+            ->assertOk()
+            ->assertSee('OCT_RH')
+            ->assertSee('Business name')
+            ->assertDontSee('name="acronym"', escape: false)
+            ->assertSee('Your email address')
+            ->assertSeeInOrder(['Starter', 'Growth', 'Enterprise']);
+    }
+
+    public function test_an_invalid_token_goes_no_further(): void
+    {
+        $this->enterToken('')->assertSessionHasErrors('token');
+        $this->enterToken('NOV_RH')->assertSessionHasErrors('token');
+
+        // Without step one there is no form, and nothing can be submitted.
+        $this->get('/register/details')->assertRedirect('/register');
+        $this->submitDetails()->assertRedirect('/register');
 
         $this->assertSame(0, Business::count());
+        $this->assertSame(InvitationStatus::Pending, $this->invitation->refresh()->status());
     }
 
-    public function test_the_registration_page_shows_who_and_what_the_invitation_is_for(): void
+    public function test_registering_creates_the_tenant_its_database_its_owner_and_a_pending_subscription(): void
     {
-        $this->get($this->url)
-            ->assertOk()
-            ->assertSee('owner@example.com')
-            ->assertSee('Growth')
-            ->assertSee('Company acronym');
-    }
-
-    public function test_registering_creates_the_tenant_its_database_its_subscription_and_its_owner(): void
-    {
-        $this->post($this->url, $this->details())->assertRedirect('/admin');
+        $this->register()->assertRedirect('/register/received');
 
         $business = Business::sole();
         $owner = User::acrossBusinesses()->where('email', 'owner@example.com')->sole();
 
         $this->assertSame('Kopi Kita Bersama', $business->name);
+        // The acronym is the initials of the name, and names the database.
         $this->assertSame('KKB', $business->acronym);
+        $this->assertStringEndsWith('_kkb', app(TenantDatabase::class)->nameFor($business));
         $this->assertSame('kopi-kita-bersama', $business->slug);
 
         $this->assertTrue(app(TenantDatabase::class)->exists($business));
         $this->assertSame(0, $business->run(fn (): int => Branch::count()));
 
+        // The plan is the one they chose; the dates are for the platform.
         $this->assertSame(Plan::Growth, $business->subscription->plan);
-        $this->assertSame(SubscriptionStatus::Active, $business->subscription->status());
-        $this->assertTrue($business->subscription->ends_at->isSameDay(today()->addMonthNoOverflow()));
+        $this->assertNull($business->subscription->starts_at);
+        $this->assertNull($business->subscription->ends_at);
+        $this->assertSame(SubscriptionStatus::Pending, $business->subscription->status());
 
         $this->assertSame($business->id, $owner->business_id);
         $this->assertSame('Aisyah Owner', $owner->name);
         $this->assertTrue($owner->hasRole(Role::Owner));
-        $this->assertNotNull($owner->email_verified_at);
 
         $this->invitation->refresh();
         $this->assertSame(InvitationStatus::Accepted, $this->invitation->status());
@@ -99,85 +138,161 @@ class TenantRegistrationTest extends TestCase
         $audit = AuditLog::where('event', AuditEvent::TenantRegistered)->sole();
         $this->assertSame($business->id, $audit->business_id);
         $this->assertSame($owner->id, $audit->user_id);
+        $this->assertSame('growth', $audit->properties['plan']);
 
-        // They are signed in and land in their own admin pages.
-        $this->assertAuthenticatedAs($owner);
-        $this->get('/admin')->assertOk();
-        $this->get('/admin/branches')->assertOk();
+        $this->assertGuest();
+        $this->get('/register/received')
+            ->assertOk()
+            ->assertSee('Kopi Kita Bersama is registered')
+            ->assertSee('KKB')
+            ->assertSee('owner@example.com');
     }
 
-    public function test_the_link_works_only_once(): void
+    public function test_the_received_page_is_only_for_someone_who_has_just_registered(): void
     {
-        $this->post($this->url, $this->details())->assertRedirect('/admin');
+        $this->get('/register/received')->assertRedirect('/register');
+    }
 
-        $this->post('/pos/logout');
+    public function test_the_owner_cannot_sign_in_until_the_platform_activates_the_subscription(): void
+    {
+        $this->register();
 
-        $this->get($this->url)->assertStatus(410);
-        $this->post($this->url, $this->details(['business_name' => 'Second Go', 'acronym' => 'SG']))->assertStatus(410);
+        $owner = User::acrossBusinesses()->where('email', 'owner@example.com')->sole();
+
+        $this->actingAs($owner)->get('/admin')->assertRedirect();
+        $this->assertGuest();
+
+        Business::sole()->subscription->activate(today(), today()->addMonth());
+
+        $this->actingAs($owner->fresh())->get('/admin')->assertOk();
+    }
+
+    public function test_the_token_can_be_typed_in_any_case(): void
+    {
+        $this->enterToken('  oct_rh ')->assertRedirect('/register/details');
+    }
+
+    public function test_a_token_works_only_once(): void
+    {
+        $this->register()->assertRedirect('/register/received');
+
+        $this->enterToken()->assertSessionHasErrors('token');
+        $this->submitDetails(['business_name' => 'Second Go', 'email' => 'second@example.com'])
+            ->assertRedirect('/register');
 
         $this->assertSame(1, Business::count());
     }
 
-    public function test_an_expired_invitation_cannot_be_used(): void
+    public function test_an_expired_or_revoked_token_cannot_be_used(): void
     {
         $this->invitation->update(['expires_at' => now()->subMinute()]);
+        $this->enterToken()->assertSessionHasErrors('token');
 
-        $this->get($this->url)->assertStatus(410);
-        $this->post($this->url, $this->details())->assertStatus(410);
+        $this->invitation->update(['expires_at' => now()->addDay(), 'revoked_at' => now()]);
+        $this->enterToken()->assertSessionHasErrors('token');
+
+        $this->assertSame(0, Business::count());
+    }
+
+    public function test_token_attempts_are_limited(): void
+    {
+        foreach (range(1, 5) as $attempt) {
+            $this->enterToken('GUESS'.$attempt)->assertSessionHasErrors('token');
+        }
+
+        $this->enterToken()->assertTooManyRequests();
+    }
+
+    public function test_a_token_revoked_between_the_two_steps_cannot_be_used(): void
+    {
+        $this->enterToken()->assertRedirect('/register/details');
+
+        $this->invitation->update(['revoked_at' => now()]);
+
+        $this->submitDetails()->assertRedirect('/register')->assertSessionHasErrors('token');
 
         $this->assertSame(0, Business::count());
     }
 
     public function test_the_details_are_validated(): void
     {
-        Business::factory()->create(['acronym' => 'TAKEN']);
+        Business::factory()->create();
 
-        $this->post($this->url, $this->details(['acronym' => 'taken']))->assertSessionHasErrors('acronym');
-        $this->post($this->url, $this->details(['acronym' => 'A']))->assertSessionHasErrors('acronym');
-        $this->post($this->url, $this->details(['acronym' => 'K K-B']))->assertSessionHasErrors('acronym');
-        $this->post($this->url, $this->details(['business_name' => '']))->assertSessionHasErrors('business_name');
-        $this->post($this->url, $this->details(['password_confirmation' => 'something-else']))->assertSessionHasErrors('password');
-        $this->post($this->url, $this->details(['password' => 'short', 'password_confirmation' => 'short']))->assertSessionHasErrors('password');
+        $this->enterToken();
+
+        $this->submitDetails(['business_name' => ''])->assertSessionHasErrors('business_name');
+        $this->submitDetails(['plan' => 'platinum'])->assertSessionHasErrors('plan');
+        $this->submitDetails(['email' => 'not-an-email'])->assertSessionHasErrors('email');
+        $this->submitDetails(['password_confirmation' => 'something-else'])->assertSessionHasErrors('password');
+        $this->submitDetails(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
 
         $this->assertSame(1, Business::count());
         $this->assertSame(InvitationStatus::Pending, $this->invitation->refresh()->status());
     }
 
-    public function test_the_email_comes_from_the_invitation_and_cannot_be_chosen(): void
+    public function test_an_email_address_can_own_only_one_tenant(): void
     {
-        $this->post($this->url, $this->details(['email' => 'someone-else@example.com']))->assertRedirect('/admin');
+        $this->register()->assertRedirect('/register/received');
 
-        $this->assertSame(['owner@example.com'], User::acrossBusinesses()->whereNotNull('business_id')->pluck('email')->all());
-    }
+        $second = TenantInvitation::factory()->create(['token' => 'NOV_RH']);
 
-    public function test_an_email_that_has_gained_an_account_since_cannot_register(): void
-    {
-        User::factory()->create(['email' => 'owner@example.com', 'business_id' => Business::factory()->create()->id]);
-
-        $this->post($this->url, $this->details())->assertSessionHasErrors('business_name');
+        $this->enterToken('NOV_RH')->assertRedirect('/register/details');
+        $this->submitDetails(['business_name' => 'Second Go'])->assertSessionHasErrors('email');
 
         $this->assertSame(1, Business::count());
-        $this->assertSame(InvitationStatus::Pending, $this->invitation->refresh()->status());
+        $this->assertSame(InvitationStatus::Pending, $second->refresh()->status());
+    }
+
+    public function test_a_platform_users_email_address_cannot_register_a_tenant(): void
+    {
+        $platformUser = $this->platformUser();
+
+        $this->register(['email' => $platformUser->email])->assertSessionHasErrors('email');
+
+        $this->assertSame(0, Business::count());
     }
 
     public function test_two_businesses_with_the_same_name_get_different_slugs(): void
     {
-        Business::factory()->create(['name' => 'Kopi Kita Bersama', 'slug' => 'kopi-kita-bersama']);
+        Business::factory()->create(['name' => 'Kopi Kita Bersama', 'slug' => 'kopi-kita-bersama', 'acronym' => 'KKB']);
 
-        $this->post($this->url, $this->details())->assertRedirect('/admin');
+        $this->register()->assertRedirect('/register/received');
 
-        $this->assertSame('kopi-kita-bersama-2', Business::where('acronym', 'KKB')->sole()->slug);
+        // The second one's acronym is numbered, so the two stay apart.
+        $second = Business::where('slug', 'kopi-kita-bersama-2')->sole();
+
+        $this->assertSame('KKB2', $second->acronym);
+        $this->assertTrue(app(TenantDatabase::class)->exists($second));
     }
 
-    public function test_a_platform_user_trying_the_link_is_signed_out_and_the_owner_signed_in(): void
+    public function test_the_acronym_is_made_from_the_business_name(): void
     {
-        $this->actingAs($this->platformUser());
+        $this->assertSame('DC', Business::acronymFor(' Demo Cafe'));
+        $this->assertSame('KKB', Business::acronymFor('kopi kita bersama'));
+        $this->assertSame('N7C', Business::acronymFor('Nasi 7 & Co.'));
+        // One word gives its first three letters.
+        $this->assertSame('STA', Business::acronymFor('Starbucks'));
+        // A name with nothing to take still gets one.
+        $this->assertSame('RH', Business::acronymFor('!!!'));
+        // The test suite's own database is never handed to a tenant.
+        $this->assertSame('TESTING2', Business::acronymFor('T E S T I N G'));
 
-        $this->post($this->url, $this->details())->assertRedirect('/admin');
+        Business::factory()->create(['acronym' => 'DC']);
+        Business::factory()->create(['acronym' => 'DC2'])->delete();
 
-        $owner = User::acrossBusinesses()->where('email', 'owner@example.com')->sole();
+        // Taken acronyms are skipped, including a retired tenant's.
+        $this->assertSame('DC3', Business::acronymFor('Demo Cafe'));
+    }
 
-        $this->assertAuthenticatedAs($owner);
-        $this->assertSame(Business::sole()->id, $owner->business_id);
+    public function test_a_platform_user_registering_a_tenant_is_signed_out_and_owns_nothing(): void
+    {
+        $platformUser = $this->platformUser();
+        $this->actingAs($platformUser);
+
+        $this->register()->assertRedirect('/register/received');
+
+        $this->assertGuest();
+        $this->assertNull($platformUser->fresh()->business_id);
+        $this->assertSame(Business::sole()->id, User::acrossBusinesses()->where('email', 'owner@example.com')->sole()->business_id);
     }
 }

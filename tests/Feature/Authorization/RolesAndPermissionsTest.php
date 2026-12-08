@@ -150,11 +150,18 @@ class RolesAndPermissionsTest extends TestCase
             $this->assertFalse($user->can(Permission::AccessAdminPanel));
         }
 
-        foreach ([Role::Kitchen, Role::Inventory] as $role) {
-            $user = $this->userWithRole($role, $business);
+        // Kitchen staff use the POS for the kitchen display, and take no orders.
+        $kitchen = $this->userWithRole(Role::Kitchen, $business);
+        $this->assertTrue($kitchen->can(Permission::AccessPos));
+        $this->assertTrue($kitchen->can(Permission::UseKitchenDisplay));
+        $this->assertFalse($kitchen->can(Permission::TakeOrders));
+        $this->assertFalse($kitchen->can(Permission::AccessAdminPanel));
 
-            $this->assertFalse($user->can(Permission::AccessPos));
-            $this->assertFalse($user->can(Permission::AccessAdminPanel));
-        }
+        // Inventory staff may look at the menu in the admin, and nothing more.
+        $inventory = $this->userWithRole(Role::Inventory, $business);
+        $this->assertFalse($inventory->can(Permission::AccessPos));
+        $this->assertTrue($inventory->can(Permission::AccessAdminPanel));
+        $this->assertTrue($inventory->can(Permission::ViewCatalogue));
+        $this->assertFalse($inventory->can(Permission::ManageCatalogue));
     }
 }

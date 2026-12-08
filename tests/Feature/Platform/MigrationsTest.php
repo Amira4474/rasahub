@@ -169,4 +169,26 @@ class MigrationsTest extends TestCase
         $this->assertTrue($this->hasMenusTable($second));
         $this->assertSame(2, AuditLog::where('event', AuditEvent::MigrationsRun)->count());
     }
+
+    public function test_the_migrations_page_says_so_when_there_is_nothing_to_migrate(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('platform'));
+        $this->actingAs($this->platformUser());
+
+        Livewire::test(Migrations::class)
+            ->callAction('migrateCentral')
+            ->assertNotified('Central database: no pending migrations');
+
+        Livewire::test(Migrations::class)
+            ->callAction('migrateTenants')
+            ->assertNotified('No tenants to migrate');
+
+        Business::factory()->count(2)->create();
+
+        Livewire::test(Migrations::class)
+            ->callAction('migrateTenants')
+            ->assertNotified('No pending tenant migrations');
+
+        $this->assertSame(0, AuditLog::where('event', AuditEvent::MigrationsRun)->count());
+    }
 }

@@ -4,11 +4,11 @@ namespace Tests\Feature\Platform;
 
 use App\Enums\AuditEvent;
 use App\Enums\Role;
+use App\Filament\Platform\Auth\Login;
 use App\Filament\Platform\Resources\Tenants\Pages\CreateTenant;
 use App\Filament\Platform\Resources\Tenants\Pages\ListTenants;
 use App\Models\AuditLog;
 use App\Models\Business;
-use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -62,7 +62,7 @@ class PlatformPanelAccessTest extends TestCase
         $this->assertSame($platformUser->id, AuditLog::where('event', AuditEvent::PlatformUserSignedIn)->sole()->user_id);
     }
 
-    public function test_an_owner_cannot_sign_in_at_the_platform_door(): void
+    public function test_an_owner_is_pointed_to_the_business_admin_sign_in(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('platform'));
         $owner = $this->userWithRole(Role::Owner, Business::factory()->create());
@@ -70,9 +70,47 @@ class PlatformPanelAccessTest extends TestCase
         Livewire::test(Login::class)
             ->fillForm(['email' => $owner->email, 'password' => 'password'])
             ->call('authenticate')
-            ->assertHasFormErrors(['email']);
+            ->assertHasFormErrors(['email'])
+            ->assertSee('Sign in at Business Admin instead.')
+            ->assertNotified('Wrong sign-in page');
 
         $this->assertGuest();
+    }
+
+    public function test_a_cashier_is_pointed_to_the_pos_sign_in(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('platform'));
+        $cashier = $this->userWithRole(Role::Cashier, Business::factory()->create());
+
+        Livewire::test(Login::class)
+            ->fillForm(['email' => $cashier->email, 'password' => 'password'])
+            ->call('authenticate')
+            ->assertHasFormErrors(['email'])
+            ->assertSee('Sign in at the POS instead.');
+
+        $this->assertGuest();
+    }
+
+    public function test_a_wrong_password_reveals_nothing_about_a_restaurant_account(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('platform'));
+        $owner = $this->userWithRole(Role::Owner, Business::factory()->create());
+
+        Livewire::test(Login::class)
+            ->fillForm(['email' => $owner->email, 'password' => 'wrong-password'])
+            ->call('authenticate')
+            ->assertHasFormErrors(['email'])
+            ->assertDontSee('Business Admin instead');
+
+        $this->assertGuest();
+    }
+
+    public function test_the_sign_in_page_says_it_is_the_platform_console(): void
+    {
+        $this->get('/platform/login')
+            ->assertSee('Platform Console')
+            ->assertSee('For RasaHub staff only.')
+            ->assertDontSee('Business Admin');
     }
 
     public function test_the_tenant_list_shows_every_business_with_its_subscription_and_users(): void
