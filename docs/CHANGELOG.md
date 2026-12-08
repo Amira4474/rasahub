@@ -21,6 +21,16 @@ Versions are written `vMAJOR.MINOR.PATCH`, for example `v0.0.1`.
   subscriptions now lay out their fields in a card, as products and branches
   already did. The floor plan's layout is in a card too.
 
+### Documentation
+
+- **A new README** for the project's GitHub page: overview, screenshots of
+  the running application, features, architecture and tenancy diagrams,
+  engineering highlights, access control, setup, testing and status. The
+  screenshots are in `docs/images`, and `docs/images/capture.mjs`
+  regenerates them with Playwright from a demo tenant.
+- **ACCESS.md brought up to date**: kitchen screens and table QR codes in
+  the hierarchy and under Devices, and which plan features are built.
+
 ## v0.7.0 (2026-11-04)
 
 QR ordering: customers order from their phones at the table, on a page the

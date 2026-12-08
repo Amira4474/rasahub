@@ -9,8 +9,11 @@ a screen or a permission.
 Platform
 └── Business (tenant)
     └── Branch
-        └── POS terminal        (KDS screens and QR ordering come later, as
-        └── Staff                separate kinds of device, not as terminals)
+        ├── POS terminal
+        ├── Kitchen screen      (a separate kind of device, not a terminal)
+        ├── Floor area
+        │   └── Table           (each with its own QR ordering code)
+        └── Staff
 ```
 
 Four separate questions are answered by four separate things. They are never
@@ -289,10 +292,12 @@ app(Audit::class)->record(AuditEvent::Something, $business, ['detail' => '…'])
 
 ## Devices
 
-`terminals` holds **POS terminals only**. Kitchen display screens and QR
-ordering will get their own tables, so that future subscription limits can
-count branches, POS terminals, KDS screens, back-office users and QR ordering
-separately.
+`terminals` holds **POS terminals only**. Kitchen screens have their own
+table, `kitchen_screens`, and are chosen at the same sign-in step as a
+terminal. QR ordering is not a device: each table carries its own QR code
+(`dining_tables.qr_token`). Keeping them apart means subscription limits can
+count POS terminals separately from kitchen screens and QR ordering; today
+the plans limit branches, POS terminals and staff accounts only.
 
 ## The platform panel
 
@@ -349,10 +354,12 @@ save. This applies to every role and to a platform user in Super Impose.
 Nothing a tenant already has is removed when it moves to a smaller plan; it
 just cannot add more.
 
-The page also lists the features of each plan. Only two are built so far
-(roles and branch assignment for staff, and more than one branch); the rest
-are marked "Not built yet" and say what the plan will include. Use
-`Plan::includes('kitchen_display')` to gate a feature when it is built.
+The page also lists the features of each plan. A feature with
+`'live' => false` in `config/plans.php` is marked "Not built yet"; today
+those are inventory across outlets, offline mode and onboarding with menu
+migration, all on Enterprise. Gate a feature with `Plan::includes()`, as
+the kitchen display (`kitchen_display`) and QR ordering (`qr_ordering`)
+already are.
 
 ## Invitations and registration
 
