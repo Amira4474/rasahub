@@ -57,6 +57,14 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View => view('filament.back-to-website'),
             )
             ->renderHook(
+                PanelsRenderHook::TOPBAR_LOGO_AFTER,
+                fn (): View => view('filament.version'),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_LOGO_AFTER,
+                fn (): View => view('filament.version'),
+            )
+            ->renderHook(
                 PanelsRenderHook::FOOTER,
                 fn (): View => view('filament.footer', ['area' => 'Business Admin']),
             )

@@ -34,6 +34,7 @@
         <div class="flex items-center gap-3">
             <x-marketing.logo class="text-white" />
             <span class="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-cream-100">{{ $branch->name }} · {{ $screen->name }}</span>
+            <span class="text-xs text-cream-200/60" title="{{ config('app.name') }} version">{{ config('app.version') }}</span>
             <span class="text-sm text-cream-200/70">{{ $this->stationNames() }}</span>
         </div>
         <div class="flex items-center gap-2 text-sm text-cream-100">

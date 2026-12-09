@@ -348,7 +348,7 @@ docker compose down       # stop; keeps the database and dependencies
 ## Testing
 
 ```bash
-docker compose exec app php artisan test     # PHPUnit: 292 tests, 1,731 assertions
+docker compose exec app php artisan test     # PHPUnit: 296 tests, 1,738 assertions
 docker compose exec app ./vendor/bin/pint    # code style
 docker compose run --rm --no-deps -w /var/www/html/gateway vite npm test   # print gateway: 6 tests
 ```

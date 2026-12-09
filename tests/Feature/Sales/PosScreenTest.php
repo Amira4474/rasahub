@@ -77,6 +77,11 @@ class PosScreenTest extends TestCase
         $this->assertSame($second->id, session(EnsurePosTerminal::SESSION_KEY));
     }
 
+    public function test_the_header_shows_the_version(): void
+    {
+        $this->screen()->assertSeeHtml('title="RasaHub version">'.config('app.version').'</span>');
+    }
+
     public function test_a_takeaway_from_first_tap_to_receipt(): void
     {
         $product = $this->in(fn () => Product::factory()->create(['name' => 'Nasi Lemak', 'price' => '12.60']));

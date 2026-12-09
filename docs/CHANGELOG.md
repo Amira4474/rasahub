@@ -1,8 +1,9 @@
 # Changelog
 
 What changed in each version of RasaHub, newest first. The current version is
-in [`VERSION.md`](../VERSION.md) at the project root, and is shown in the
-footer of the website and of the platform, tenant admin and POS pages.
+in [`VERSION.md`](../VERSION.md) at the project root. It is shown in the
+header of the platform, tenant admin, POS and kitchen display pages, next to
+the logo, and in the footer of the website.
 
 Versions are written `vMAJOR.MINOR.PATCH`, for example `v0.0.1`.
 
@@ -10,6 +11,10 @@ Versions are written `vMAJOR.MINOR.PATCH`, for example `v0.0.1`.
 
 ### Changed
 
+- **The version is in the header.** The platform, tenant admin, POS and
+  kitchen display pages show it next to the logo, for example `v0.7.0`,
+  instead of in their footer. The website keeps it in its footer. It still
+  comes from `VERSION.md`: bump that file with each release.
 - **The two sign-in pages look different.** The tenant admin's says
   **Business Admin** under an amber banner; the platform's says **Platform
   Console**, "For RasaHub staff only", under an indigo banner on a dark page.

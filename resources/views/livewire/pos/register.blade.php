@@ -27,6 +27,7 @@
                 <span class="truncate rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-cream-100">
                     {{ $this->branch->name }} · {{ $this->terminal->name }}
                 </span>
+                <span class="text-xs text-cream-200/60" title="{{ config('app.name') }} version">{{ config('app.version') }}</span>
                 {{-- A running clock in the branch's own time. wire:ignore keeps
                      Livewire's updates from resetting it. --}}
                 <time

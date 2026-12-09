@@ -24,7 +24,7 @@
         <footer class="border-t border-white/10">
             <div @class(['mx-auto flex flex-wrap justify-between gap-x-6 gap-y-1 px-4 text-xs text-cream-200/60 sm:px-6', 'py-1.5' => $fit, 'max-w-5xl py-4' => ! $fit])>
                 <span>&copy; {{ now()->year }} {{ config('app.name') }}. All rights reserved.</span>
-                <span>Point of Sale &middot; {{ config('app.version') }}</span>
+                <span>Point of Sale</span>
             </div>
         </footer>
     </body>
