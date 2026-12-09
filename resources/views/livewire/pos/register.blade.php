@@ -205,8 +205,11 @@
                         <p class="text-cream-200/70">Nothing is on sale at this branch yet. Products are added under Menu in the admin.</p>
                     @else
                         <div class="mb-4 flex flex-wrap gap-2">
+                            <button type="button" wire:key="cat-all" wire:click="$set('categoryId', null)" @class(['rounded-full border-2 px-4 py-2 text-sm font-semibold transition', 'bg-cream-50 text-ink-900' => $categoryId === null, 'text-cream-100 hover:bg-white/10' => $categoryId !== null]) style="border-color: #f1e4d0;" @if ($categoryId === null) aria-current="true" @endif>
+                                All
+                            </button>
                             @foreach ($this->categories as $category)
-                                @php($active = ($categoryId ?? $this->categories->first()->id) === $category->id)
+                                @php($active = $categoryId === $category->id)
                                 <button type="button" wire:key="cat-{{ $category->id }}" wire:click="$set('categoryId', {{ $category->id }})" @class(['rounded-full border-2 px-4 py-2 text-sm font-semibold transition', 'bg-cream-50 text-ink-900' => $active, 'text-cream-100 hover:bg-white/10' => ! $active]) style="border-color: {{ $category->colour ?? '#f1e4d0' }};">
                                     {{ $category->name }}
                                 </button>

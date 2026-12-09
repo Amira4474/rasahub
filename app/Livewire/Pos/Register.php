@@ -234,14 +234,26 @@ class Register extends Component
     }
 
     /**
+     * The products of the chosen category, or with none chosen ("All"),
+     * everything on sale, in the order of the category bar.
+     *
      * @return Collection<int, Product>
      */
     #[Computed]
     public function products(): Collection
     {
-        $categoryId = $this->categoryId ?? $this->categories->first()?->id;
+        if ($this->categoryId === null) {
+            $position = $this->categories->pluck('id')->flip();
 
-        return $this->menu->where('category_id', $categoryId)->values();
+            return $this->menu
+                ->sortBy([
+                    fn (Product $a, Product $b): int => $position[$a->category_id] <=> $position[$b->category_id],
+                    fn (Product $a, Product $b): int => [$a->sort_order, $a->name] <=> [$b->sort_order, $b->name],
+                ])
+                ->values();
+        }
+
+        return $this->menu->where('category_id', $this->categoryId)->values();
     }
 
     #[Computed]

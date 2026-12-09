@@ -22,7 +22,16 @@
 <x-filament-panels::page>
     {{-- The report is chosen from a list above it, so the report itself has
          the whole width of the page. --}}
-    <div style="display: grid; gap: 1rem; min-width: 0;">
+    {{-- minmax(0, 1fr): the column stays the page's width, however wide the
+         table is; the table scrolls inside its own box instead. --}}
+    <style>
+        /* Scrollbars are hidden in the panels (filament.hidden-scrollbars),
+           but a wide report needs one to scroll sideways with a mouse. */
+        .report-scroll { scrollbar-width: thin; }
+        .report-scroll::-webkit-scrollbar { display: block; height: 8px; }
+        .report-scroll::-webkit-scrollbar-thumb { background: rgb(107 114 128 / 0.4); border-radius: 4px; }
+    </style>
+    <div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0;">
             {{-- Filters and downloads --}}
             <x-filament::section>
                 <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; justify-content: space-between;">
@@ -84,7 +93,7 @@
             @endif
 
             <x-filament::section :heading="$table->title">
-                <div style="overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch;">
+                <div class="report-scroll" style="overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch;">
                     <table style="width: 100%; min-width: max-content; border-collapse: collapse; font-size: 0.875rem;">
                         <thead>
                             <tr>

@@ -11,6 +11,13 @@ Versions are written `vMAJOR.MINOR.PATCH`, for example `v0.0.1`.
 
 ### Changed
 
+- **Wide reports scroll sideways.** A report wider than the screen, such as
+  Summary or Shifts, now stays within the page and scrolls inside its own
+  box, with a thin scrollbar. Before, it ran off the edge of the page and
+  could not be scrolled.
+- **The POS menu opens on All.** The first button in the category bar is
+  **All**: every product on sale, in the order of the categories. Staff can
+  still tap a category to narrow it down.
 - **The version is in the header.** The platform, tenant admin, POS and
   kitchen display pages show it next to the logo, for example `v0.7.0`,
   instead of in their footer. The website keeps it in its footer. It still

@@ -289,6 +289,25 @@ class PosScreenTest extends TestCase
             ->assertSee('Laksa');
     }
 
+    public function test_the_menu_opens_on_all_products_in_category_order(): void
+    {
+        [$drinks, $food] = $this->in(function (): array {
+            $drinks = Category::factory()->create(['name' => 'Drinks', 'sort_order' => 2]);
+            $food = Category::factory()->create(['name' => 'Food', 'sort_order' => 1]);
+            Product::factory()->create(['category_id' => $drinks->id, 'name' => 'Teh Tarik']);
+            Product::factory()->create(['category_id' => $food->id, 'name' => 'Laksa']);
+
+            return [$drinks, $food];
+        });
+
+        $screen = $this->screen()->set('tab', 'menu')
+            ->assertSeeInOrder(['All', 'Food', 'Drinks'])
+            ->assertSeeInOrder(['Laksa', 'Teh Tarik']);
+
+        $screen->set('categoryId', $drinks->id)->assertSee('Teh Tarik')->assertDontSee('Laksa');
+        $screen->set('categoryId', null)->assertSee('Teh Tarik')->assertSee('Laksa');
+    }
+
     public function test_transactions_list_the_days_orders_and_open_one(): void
     {
         $product = $this->in(fn () => Product::factory()->create(['name' => 'Teh Tarik', 'price' => '3.00']));
