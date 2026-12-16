@@ -1,0 +1,8 @@
+# Production secrets and data: never commit.
+.env
+app.env
+backups/
+
+# Let's Encrypt challenge files, written by certbot on the server.
+certbot/*
+!certbot/.gitkeep

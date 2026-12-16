@@ -1,0 +1,116 @@
+# RasaHub production site with HTTPS. NOT ACTIVE.
+#
+# To use it, once a domain points at the server and a certificate exists
+# (see docker-aws/README.md, "Domain and HTTPS"):
+#
+#   cp nginx/https.conf.template.example nginx/templates/default.conf.template
+#
+# and in compose.yml publish port 443 and mount /etc/letsencrypt.
+#
+# ${NGINX_SERVER_NAME} and ${NGINX_CERT_NAME} come from docker-aws/.env.
+# NGINX_CERT_NAME is the folder certbot created under /etc/letsencrypt/live/,
+# usually the first domain name.
+
+server_tokens off;
+
+upstream rasahub_php {
+    server app:9000;
+}
+
+# Plain HTTP: only certificate renewals, everything else moves to HTTPS.
+server {
+    listen 80 default_server;
+    server_name ${NGINX_SERVER_NAME};
+
+    # Container healthcheck (compose.yml). Answers from inside the container only.
+    location = /healthz {
+        access_log off;
+        allow 127.0.0.1;
+        deny all;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name ${NGINX_SERVER_NAME};
+
+    ssl_certificate     /etc/letsencrypt/live/${NGINX_CERT_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${NGINX_CERT_NAME}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    root /var/www/html/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 16m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # Turn on only once HTTPS works reliably: browsers then refuse plain HTTP
+    # for this domain for the whole max-age.
+    # add_header Strict-Transport-Security "max-age=31536000" always;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ^~ /build/ {
+        expires 1y;
+        access_log off;
+        try_files $uri =404;
+    }
+
+    location ^~ /storage/ {
+        expires 7d;
+        try_files $uri =404;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    error_page 404 /index.php;
+
+    location ~ ^/index\.php(/|$) {
+        fastcgi_pass rasahub_php;
+        fastcgi_split_path_info ^(.+\.php)(/.*)$;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        fastcgi_hide_header X-Powered-By;
+        fastcgi_read_timeout 120s;
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
+    }
+
+    location ~ \.php$ {
+        return 404;
+    }
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+}

@@ -1,0 +1,32 @@
+# RasaHub production MySQL settings, for a 2 GB server shared with PHP-FPM
+# and Nginx (see docker-aws/README.md, "Memory"). Mounted read-only; after
+# editing, run `docker compose restart mysql`.
+
+[mysqld]
+# The largest single use of memory. All databases (central and every tenant)
+# share it. Raise it first when the server gets more RAM: about half of the
+# RAM left after PHP is a good target.
+innodb_buffer_pool_size = 256M
+innodb_log_buffer_size = 16M
+
+# 10 PHP-FPM workers, each with up to two connections (central and tenant),
+# plus artisan commands, backups and a database client.
+max_connections = 50
+
+# Limits for in-memory temporary tables, per query.
+tmp_table_size = 32M
+max_heap_table_size = 32M
+
+# Saves a few hundred MB. Turn on temporarily to diagnose performance.
+performance_schema = OFF
+
+# Not used: RasaHub talks to MySQL on 3306 over the internal Docker network.
+mysqlx = OFF
+
+# Accounts are matched by '%' and 'localhost' only, so DNS lookups are unneeded.
+skip_name_resolve = ON
+
+# Binary logs allow point-in-time recovery between nightly backups. Keep three
+# days of them, so they cannot fill the 20 GB disk.
+binlog_expire_logs_seconds = 259200
+max_binlog_size = 100M

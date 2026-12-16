@@ -1,0 +1,57 @@
+# What the production build may NOT see. Paths are relative to the build
+# context, the repository root. BuildKit reads this file because it sits next
+# to docker-aws/Dockerfile; the repository root has no .dockerignore, and
+# docker-local/ is not affected.
+
+# Secrets and local environment files, wherever they are.
+**/.env
+**/.env.*
+docker-aws/app.env
+docker-aws/backups
+docker-aws/certbot
+
+# Version control and editor files.
+.git
+.gitattributes
+.github
+.editorconfig
+.idea
+.vscode
+.zed
+.cursor
+.codex
+.phpactor.json
+auth.json
+
+# Dependencies and generated files: rebuilt inside the image.
+vendor
+node_modules
+bootstrap/cache/*.php
+public/build
+public/hot
+public/storage
+public/css/filament
+public/js/filament
+public/fonts/filament
+public/fonts-manifest.dev.json
+
+# Runtime data: logs, sessions, compiled views and uploads. The Dockerfile
+# creates empty storage folders instead.
+storage
+
+# Not needed to run the application.
+tests
+phpunit.xml
+.phpunit.result.cache
+.phpunit.cache
+docs
+gateway
+docker-local
+README.md
+SYSTEMARCHITECTURE.md
+updates.md
+*.log
+
+# Of docker-aws/, the image needs only its PHP files.
+docker-aws
+!docker-aws/php
