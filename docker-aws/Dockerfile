@@ -93,8 +93,11 @@ COPY . .
 # dump-autoload runs the post-autoload-dump scripts: package:discover and
 # filament:upgrade, which publishes Filament's CSS, JS and fonts into
 # public/. No database exists at build time, so the cache store is set to
-# "array" for these commands only.
-RUN CACHE_STORE=array SESSION_DRIVER=array \
+# "array" for these commands only. storage/ is not in the build context, and
+# filament:upgrade runs view:clear, which fails if storage/framework/views
+# does not exist, so the folders are created first.
+RUN mkdir -p storage/framework/views storage/framework/cache/data storage/logs \
+    && CACHE_STORE=array SESSION_DRIVER=array \
         composer dump-autoload --no-dev --optimize \
     && test -d public/js/filament \
     && test -d public/css/filament
